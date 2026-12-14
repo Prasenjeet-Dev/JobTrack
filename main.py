@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from database import get_connection
 from pydantic import BaseModel #validate and structure the data
-app = FastAPI() # uses fastapi and its functions
+app = FastAPI()
 
 class JobApplication(BaseModel):
     company: str
@@ -19,9 +19,10 @@ def home():
 
 @app.post("/applications")
 def create_application(job: JobApplication):
-    connection = get_connection()
+    connection = None
 
     try:
+        connection = get_connection()
         with connection.cursor() as cursor:
             cursor.execute(
                 "INSERT INTO applications (company, role, status) VALUES (%s, %s, %s)",
@@ -37,32 +38,40 @@ def create_application(job: JobApplication):
             "status": job.status
         }
     except pymysql.MySQLError:
-        connection.rollback()
+        if connection is not None:
+            connection.rollback()
         raise HTTPException(
             status_code=500,
             detail="Database operation failed"
-    )
+        )
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
 
 @app.get("/applications")
 def get_applications():
-    connection = get_connection()
-
+    connection = None
     try:
+        connection = get_connection()
         with connection.cursor() as cursor:
             cursor.execute("SELECT * FROM applications")
             rows = cursor.fetchall()
         return rows
-
+    except pymysql.MySQLError:
+        raise HTTPException(
+          status_code=500,
+          detail="Database operation failed"
+        )
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
+
 
 @app.get("/applications/{application_id}")
 def get_application(application_id: int):
-    connection = get_connection()
-
+    connection = None
     try:
+        connection = get_connection()
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT * FROM applications WHERE id = %s",
@@ -76,15 +85,22 @@ def get_application(application_id: int):
                 )
 
         return application
+    except pymysql.MySQLError:
+        raise HTTPException(
+            status_code=500,
+            detail="Database operation failed"
+        )
 
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
 
 @app.patch("/applications/{application_id}")
 def update_application(application_id: int, update: StatusUpdate):
-    connection = get_connection()
+    connection = None
 
     try:
+        connection = get_connection()
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT id FROM applications WHERE id = %s",
@@ -93,7 +109,7 @@ def update_application(application_id: int, update: StatusUpdate):
             if cursor.fetchone() is None:
                 raise HTTPException(
                 status_code=404,
-                detail="application not found"
+                detail="Application not found"
                 )
             cursor.execute(
                 "UPDATE applications SET status = %s WHERE id = %s",
@@ -105,20 +121,23 @@ def update_application(application_id: int, update: StatusUpdate):
             "new_status": update.status
         }
     except pymysql.MySQLError:
-        connection.rollback()
+        if connection is not None:
+            connection.rollback()
         raise HTTPException(
             status_code=500,
             detail="Database operation failed"
         )
 
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
+
 
 @app.delete("/applications/{application_id}")
 def delete_application(application_id: int):
-    connection = get_connection()
-
+    connection = None
     try:
+        connection = get_connection()
         with connection.cursor() as cursor:
             cursor.execute(
                 "DELETE FROM applications WHERE id = %s",
@@ -138,11 +157,13 @@ def delete_application(application_id: int):
         return {"message": "Application deleted successfully"}
 
     except pymysql.MySQLError:
-        connection.rollback()
+        if connection is not None:
+            connection.rollback()
         raise HTTPException(
             status_code=500,
             detail="Database operation failed"
         )
 
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
